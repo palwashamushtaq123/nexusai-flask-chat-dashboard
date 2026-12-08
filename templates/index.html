@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NexusAI - Conversational Workspace</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-header">
+        <div class="brand">
+          <div class="brand-icon">AI</div>
+          <div>
+            <h1>NexusAI</h1>
+            <span class="badge-live"><span class="pulse-dot"></span> Groq Connected</span>
+          </div>
+        </div>
+        <button class="icon-btn mobile-close" id="closeSidebar" title="Close Sidebar">X</button>
+      </div>
+
+      <button class="new-chat-btn" id="newChatBtn">
+        <span>+</span> New Conversation
+      </button>
+
+      <div class="dashboard-card">
+        <div class="stat-row">
+          <span class="stat-label">Context Window</span>
+          <span class="stat-value" id="contextCounter">0 / 20 msgs</span>
+        </div>
+        <div class="progress-track">
+          <div class="progress-fill" id="contextBar" style="width: 0%"></div>
+        </div>
+        <div class="stat-meta">
+          <span>Model: <strong>gpt-oss-20b</strong></span>
+          <span id="latencyBadge">Ready</span>
+        </div>
+      </div>
+
+      <div class="sessions-section">
+        <div class="section-title">Recent Sessions</div>
+        <div class="sessions-list" id="sessionsList"></div>
+      </div>
+
+      <div class="sidebar-footer">
+        <button class="footer-btn" id="exportChatBtn" title="Download conversation as text">
+          Export Transcript
+        </button>
+        <button class="footer-btn danger" id="clearAllBtn" title="Delete all saved chats">
+          Clear History
+        </button>
+      </div>
+    </aside>
+
+    <main class="workspace">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button class="icon-btn" id="toggleSidebar" title="Toggle Dashboard">Menu</button>
+          <div>
+            <h2 id="chatTitle">New Conversation</h2>
+            <p class="subtitle">Multi-turn memory enabled - Powered by Flask and Groq</p>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          <button class="pill-btn" id="themeToggle" title="Switch Theme">Light Mode</button>
+        </div>
+      </header>
+
+      <section class="chat-viewport" id="chatViewport">
+        <div class="welcome-screen" id="welcomeScreen">
+          <div class="welcome-orb">AI</div>
+          <h3>How can I help you build today?</h3>
+          <p>Ask technical questions, debug code, brainstorm architectures, or draft professional content.</p>
+
+          <div class="prompt-grid">
+            <button class="prompt-card" data-prompt="Explain how REST APIs handle authentication using JWT with a Python example.">
+              <span class="card-tag">Architecture</span>
+              <strong>JWT Authentication in Python</strong>
+              <span>Step-by-step flow and code sample</span>
+            </button>
+            <button class="prompt-card" data-prompt="Write a clean Python function to validate and sanitize JSON payloads in Flask.">
+              <span class="card-tag">Backend</span>
+              <strong>Flask Payload Validation</strong>
+              <span>Defensive input handling</span>
+            </button>
+            <button class="prompt-card" data-prompt="Give me 5 high-impact ways to optimize SQL query performance on large tables.">
+              <span class="card-tag">Database</span>
+              <strong>SQL Query Optimization</strong>
+              <span>Indexing and execution plans</span>
+            </button>
+            <button class="prompt-card" data-prompt="Draft a concise project README structure for a full-stack AI web application.">
+              <span class="card-tag">Documentation</span>
+              <strong>GitHub README Blueprint</strong>
+              <span>Setup, architecture, and usage</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="messages-container" id="messagesContainer"></div>
+      </section>
+
+      <footer class="composer-wrapper">
+        <div class="limit-banner" id="limitBanner" hidden>
+          <span>Maximum 20 messages reached for this session.</span>
+          <button id="bannerNewChat">Start New Chat</button>
+        </div>
+
+        <form class="composer" id="chatForm">
+          <textarea
+            id="userInput"
+            rows="1"
+            placeholder="Message NexusAI... (Shift + Enter for new line)"
+            required
+          ></textarea>
+          <button type="submit" class="send-btn" id="sendBtn" title="Send Message">
+            Send
+          </button>
+        </form>
+        <div class="composer-hint">
+          AI responses may occasionally contain inaccuracies. Verify critical code or data.
+        </div>
+      </footer>
+    </main>
+  </div>
+
+  <script>
+    const STORAGE_KEY = "nexus_ai_sessions_v1";
+    let sessions = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
+    let currentSessionId = null;
+    let isGenerating = false;
+
+    const sidebar = document.getElementById("sidebar");
+    const toggleSidebar = document.getElementById("toggleSidebar");
+    const closeSidebar = document.getElementById("closeSidebar");
+    const newChatBtn = document.getElementById("newChatBtn");
+    const bannerNewChat = document.getElementById("bannerNewChat");
+    const sessionsList = document.getElementById("sessionsList");
+    const chatTitle = document.getElementById("chatTitle");
+    const welcomeScreen = document.getElementById("welcomeScreen");
+    const messagesContainer = document.getElementById("messagesContainer");
+    const chatViewport = document.getElementById("chatViewport");
+    const chatForm = document.getElementById("chatForm");
+    const userInput = document.getElementById("userInput");
+    const sendBtn = document.getElementById("sendBtn");
+    const contextCounter = document.getElementById("contextCounter");
+    const contextBar = document.getElementById("contextBar");
+    const latencyBadge = document.getElementById("latencyBadge");
+    const limitBanner = document.getElementById("limitBanner");
+    const exportChatBtn = document.getElementById("exportChatBtn");
+    const clearAllBtn = document.getElementById("clearAllBtn");
+    const themeToggle = document.getElementById("themeToggle");
+
+    marked.setOptions({ breaks: true, gfm: true });
+
+    function saveSessions() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(sessions));
+    }
+
+    function getCurrentSession() {
+      return sessions.find(s => s.id === currentSessionId) || null;
+    }
+
+    function createNewSession() {
+      const id = "sess_" + Date.now();
+      const newSession = {
+        id,
+        title: "New Conversation",
+        updatedAt: new Date().toISOString(),
+        messages: []
+      };
+      sessions.unshift(newSession);
+      currentSessionId = id;
+      saveSessions();
+      renderSidebar();
+      renderChat();
+      userInput.focus();
+    }
+
+    function deleteSession(id, e) {
+      e.stopPropagation();
+      sessions = sessions.filter(s => s.id !== id);
+      if (currentSessionId === id) {
+        currentSessionId = sessions.length ? sessions[0].id : null;
+      }
+      saveSessions();
+      renderSidebar();
+      renderChat();
+    }
+
+    function updateDashboardStats(messages) {
+      const count = messages.length;
+      const pct = Math.min((count / 20) * 100, 100);
+      contextCounter.textContent = `${count} / 20 msgs`;
+      contextBar.style.width = `${pct}%`;
+      contextBar.style.background = pct >= 90 ? "var(--danger)" : pct >= 70 ? "var(--warning)" : "var(--accent)";
+
+      const atLimit = count >= 20;
+      limitBanner.hidden = !atLimit;
+      userInput.disabled = atLimit;
+      sendBtn.disabled = atLimit;
+    }
+
+    function renderSidebar() {
+      sessionsList.innerHTML = "";
+      if (!sessions.length) {
+        sessionsList.innerHTML = `<div class="empty-sessions">No saved chats yet</div>`;
+        return;
+      }
+
+      sessions.forEach(sess => {
+        const item = document.createElement("div");
+        item.className = `session-item ${sess.id === currentSessionId ? "active" : ""}`;
+        item.innerHTML = `
+          <div class="session-info">
+            <span class="session-name">${escapeHtml(sess.title)}</span>
+            <span class="session-count">${sess.messages.length} msgs</span>
+          </div>
+          <button class="del-sess-btn" title="Delete">X</button>
+        `;
+        item.addEventListener("click", () => {
+          currentSessionId = sess.id;
+          renderSidebar();
+          renderChat();
+          if (window.innerWidth <= 860) sidebar.classList.remove("open");
+        });
+        item.querySelector(".del-sess-btn").addEventListener("click", (e) => deleteSession(sess.id, e));
+        sessionsList.appendChild(item);
+      });
+    }
+
+    function renderChat() {
+      const session = getCurrentSession();
+      messagesContainer.innerHTML = "";
+
+      if (!session || session.messages.length === 0) {
+        welcomeScreen.style.display = "flex";
+        chatTitle.textContent = session ? session.title : "New Conversation";
+        updateDashboardStats([]);
+        return;
+      }
+
+      welcomeScreen.style.display = "none";
+      chatTitle.textContent = session.title;
+      updateDashboardStats(session.messages);
+
+      session.messages.forEach(msg => appendMessageElement(msg.role, msg.content));
+      scrollToBottom();
+    }
+
+    function appendMessageElement(role, content, isError = false) {
+      const row = document.createElement("div");
+      row.className = `msg-row ${role}`;
+
+      const avatar = role === "user" ? "You" : "AI";
+      const parsedBody = role === "assistant" && !isError
+        ? marked.parse(content)
+        : `<p>${escapeHtml(content).replace(/\n/g, "<br>")}</p>`;
+
+      row.innerHTML = `
+        <div class="avatar ${role}">${avatar}</div>
+        <div class="bubble ${isError ? "error-bubble" : ""}">
+          <div class="bubble-content">${parsedBody}</div>
+          ${role === "assistant" && !isError ? `<button class="copy-btn" title="Copy response">Copy</button>` : ""}
+        </div>
+      `;
+
+      const copyBtn = row.querySelector(".copy-btn");
+      if (copyBtn) {
+        copyBtn.addEventListener("click", () => {
+          navigator.clipboard.writeText(content);
+          copyBtn.textContent = "Copied!";
+          setTimeout(() => (copyBtn.textContent = "Copy"), 1500);
+        });
+      }
+
+      messagesContainer.appendChild(row);
+      scrollToBottom();
+    }
+
+    function showTypingIndicator() {
+      const row = document.createElement("div");
+      row.className = "msg-row assistant";
+      row.id = "typingRow";
+      row.innerHTML = `
+        <div class="avatar assistant">AI</div>
+        <div class="bubble typing-bubble">
+          <span></span><span></span><span></span>
+        </div>
+      `;
+      messagesContainer.appendChild(row);
+      scrollToBottom();
+    }
+
+    function removeTypingIndicator() {
+      const el = document.getElementById("typingRow");
+      if (el) el.remove();
+    }
+
+    async function handleSendMessage(text) {
+      const cleanText = text.trim();
+      if (!cleanText || isGenerating) return;
+
+      if (!getCurrentSession()) {
+        createNewSession();
+      }
+
+      const session = getCurrentSession();
+      if (session.messages.length >= 20) return;
+
+      if (session.messages.length === 0) {
+        session.title = cleanText.slice(0, 34) + (cleanText.length > 34 ? "..." : "");
+        chatTitle.textContent = session.title;
+      }
+
+      session.messages.push({ role: "user", content: cleanText });
+      session.updatedAt = new Date().toISOString();
+      saveSessions();
+
+      welcomeScreen.style.display = "none";
+      appendMessageElement("user", cleanText);
+      updateDashboardStats(session.messages);
+      renderSidebar();
+
+      userInput.value = "";
+      userInput.style.height = "auto";
+      isGenerating = true;
+      sendBtn.disabled = true;
+      latencyBadge.textContent = "Thinking...";
+      showTypingIndicator();
+
+      const startTime = performance.now();
+
+      try {
+        const payload = {
+          messages: session.messages.map(m => ({ role: m.role, content: m.content }))
+        };
+
+        const res = await fetch("/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+
+        const data = await res.json();
+        removeTypingIndicator();
+
+        if (!res.ok) {
+          throw new Error(data.error || "Server error");
+        }
+
+        const elapsed = ((performance.now() - startTime) / 1000).toFixed(2);
+        latencyBadge.textContent = `${elapsed}s`;
+
+        session.messages.push({ role: "assistant", content: data.response });
+        saveSessions();
+        appendMessageElement("assistant", data.response);
+        updateDashboardStats(session.messages);
+        renderSidebar();
+      } catch (err) {
+        removeTypingIndicator();
+        latencyBadge.textContent = "Error";
+        appendMessageElement("assistant", `Error: ${err.message}`, true);
+      } finally {
+        isGenerating = false;
+        if (session.messages.length < 20) {
+          sendBtn.disabled = false;
+          userInput.focus();
+        }
+      }
+    }
+
+    function escapeHtml(str) {
+      return str.replace(/[&<>"']/g, m => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      }[m]));
+    }
+
+    function scrollToBottom() {
+      chatViewport.scrollTop = chatViewport.scrollHeight;
+    }
+
+    chatForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      handleSendMessage(userInput.value);
+    });
+
+    userInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey) {
+        e.preventDefault();
+        handleSendMessage(userInput.value);
+      }
+    });
+
+    userInput.addEventListener("input", () => {
+      userInput.style.height = "auto";
+      userInput.style.height = Math.min(userInput.scrollHeight, 160) + "px";
+    });
+
+    document.querySelectorAll(".prompt-card").forEach(card => {
+      card.addEventListener("click", () => handleSendMessage(card.dataset.prompt));
+    });
+
+    newChatBtn.addEventListener("click", createNewSession);
+    bannerNewChat.addEventListener("click", createNewSession);
+
+    toggleSidebar.addEventListener("click", () => {
+      if (window.innerWidth <= 860) {
+        sidebar.classList.toggle("open");
+      } else {
+        sidebar.classList.toggle("collapsed");
+      }
+    });
+
+    closeSidebar.addEventListener("click", () => sidebar.classList.remove("open"));
+
+    exportChatBtn.addEventListener("click", () => {
+      const session = getCurrentSession();
+      if (!session || !session.messages.length) return alert("Nothing to export yet.");
+      const transcript = session.messages
+        .map(m => `[${m.role.toUpperCase()}]\n${m.content}\n`)
+        .join("\n----------------------------------------\n\n");
+      const blob = new Blob([transcript], { type: "text/plain" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${session.title.replace(/[^a-z0-9]/gi, "_")}.txt`;
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    clearAllBtn.addEventListener("click", () => {
+      if (confirm("Delete all saved chat sessions?")) {
+        sessions = [];
+        currentSessionId = null;
+        saveSessions();
+        renderSidebar();
+        renderChat();
+      }
+    });
+
+    themeToggle.addEventListener("click", () => {
+      const isLight = document.body.classList.toggle("light-theme");
+      themeToggle.textContent = isLight ? "Dark Mode" : "Light Mode";
+    });
+
+    if (sessions.length) {
+      currentSessionId = sessions[0].id;
+    }
+    renderSidebar();
+    renderChat();
+  </script>
+</body>
+</html>

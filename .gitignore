@@ -1,0 +1,33 @@
+*.py[cod]
+*$py.class
+
+Virtual environments
+
+.venv/
+venv/
+ENV/
+env/
+
+Environment variables & secrets
+
+.env
+.env.*
+!.env.example
+
+Pytest & coverage
+
+.pytest_cache/
+.coverage
+htmlcov/
+
+Logs & OS files
+
+*.log
+.DS_Store
+Thumbs.db
+
+Vercel / IDE
+
+.vercel
+.vscode/
+.idea/
