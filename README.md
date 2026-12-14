@@ -1,12 +1,13 @@
-# NexusAI — Conversational AI Workspace & Chat Dashboard
+# NexusAI — Conversational AI Workspace & Automated CI/CD Chat Dashboard
 
 [![Live Demo](https://img.shields.io/badge/Live%20Demo-Vercel-000000?style=for-the-badge&logo=vercel&logoColor=white)](https://nexusai-flask-chat-dashboard.vercel.app/)
+[![CI/CD Pipeline](https://img.shields.io/badge/CI%2FCD-GitHub%20Actions-2088FF?style=for-the-badge&logo=githubactions&logoColor=white)](https://github.com/palwashamushtaq123/nexusai-flask-chat-dashboard/actions)
 [![Python](https://img.shields.io/badge/Python-3.10+-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
 [![Flask](https://img.shields.io/badge/Flask-Backend-000000?style=for-the-badge&logo=flask&logoColor=white)](https://flask.palletsprojects.com/)
 [![Groq](https://img.shields.io/badge/Powered%20by-Groq%20LPU-F55036?style=for-the-badge)](https://groq.com/)
 [![Pytest](https://img.shields.io/badge/Tested%20with-Pytest-0A9EDC?style=for-the-badge&logo=pytest&logoColor=white)](https://pytest.org/)
 
-**NexusAI** is a modern, full-stack conversational AI workspace powered by **Flask** and **Groq (`openai/gpt-oss-20b`)**. Designed with a sleek developer dashboard aesthetic, it solves the common clutter of basic chatbot interfaces by providing multi-turn memory, real-time context-window telemetry, automated `pytest` validation, and zero-database browser persistence.
+**NexusAI** is a full-stack conversational AI dashboard powered by **Flask** and **Groq (`openai/gpt-oss-20b`)**, upgraded with an automated **CI/CD pipeline using GitHub Actions and Vercel**. Every time code is pushed to GitHub, the pipeline automatically runs unit tests (`pytest`) and deploys the verified application to production without manual steps.
 
 > **Live Deployed App:** [https://nexusai-flask-chat-dashboard.vercel.app/](https://nexusai-flask-chat-dashboard.vercel.app/)
 
@@ -20,49 +21,101 @@
 ![NexusAI Dashboard Screenshot](assets/dashboard-preview.png)
 
 ### 2. Automated Pytest Suite (`4 passed in 1.29s`)
-*Verifies route availability, mocked Groq API responses, and defensive payload validation without spending API credits.*
+*Verifies route availability, mocked Groq API responses, and defensive payload validation before deployment.*
 
-![Pytest Terminal Output](assets/pytest-results.png)
-
-*(Note: Save your two screenshots inside an `assets/` folder in your repository as `dashboard-preview.png` and `pytest-results.png` so GitHub renders them automatically.)*
+![Pytest Terminal Output](assets/pytest-results.PNG)
 
 ---
 
-## Why NexusAI? (Key Advantages & Architecture Decisions)
+## Why NexusAI? (Key Features & Design Decisions)
 
-### 1. Why a 20-Message Context Window Cap?
-Every time you send a message in a multi-turn AI chat, the entire conversation history is sent back to the LLM so it remembers what you said earlier. Capping each session at **20 messages** provides four major engineering benefits:
-- **Predictable Token Costs & Rate Limits:** Prevents runaway token usage when conversations grow too long, keeping requests well within Groq's free-tier TPM (Tokens Per Minute) limits.
-- **Ultra-Low Latency:** Smaller payloads mean Groq's LPU inference engine responds in milliseconds rather than slowing down as history grows.
-- **Higher Answer Accuracy ("Lost in the Middle" Prevention):** LLMs stay focused and follow instructions more reliably when context stays concise instead of diluted across hundreds of old turns.
-- **Visual Guardrails:** The sidebar progress bar (`0 / 20 msgs`) gives users transparent feedback on session capacity and prompts a clean **New Conversation** reset before hitting API errors.
+### 1. Automated CI/CD Pipeline (GitHub Actions + Vercel)
+- **Zero-Touch Testing & Deployment:** Pushing new code to GitHub automatically triggers `.github/workflows/ci-cd.yml`.
+- **Safe Releases:** If any `pytest` check fails, deployment stops immediately so broken code never reaches the live website.
 
-### 2. Stateless Serverless Backend + Client-Side Persistence
-- **Serverless-Ready for Vercel:** `app.py` stores zero server-side state, making it 100% compatible with Vercel's stateless Python functions.
-- **Private Browser Storage:** All sessions, titles, and messages are saved locally in `localStorage`, giving instant page reloads and one-click `.txt` transcript exports with zero database setup.
+### 2. Dual API Key Architecture (`GROQ_API_KEY_1` & `GROQ_API_KEY_2`)
+NexusAI supports configuring **two separate Groq API keys** (`GROQ_API_KEY_1` and `GROQ_API_KEY_2`) in `.env` and Vercel Environment Variables, with automatic fallback resolution inside `app.py`:
+- **High Availability & Backup Failover:** If `GROQ_API_KEY_1` reaches a temporary rate limit, expires, or encounters an issue, the backend automatically falls back to `GROQ_API_KEY_2` so users experience zero downtime.
+- **Environment Isolation (Dev vs. Production):** One key can be dedicated to local development and testing while the second key powers live production traffic on Vercel, keeping usage quotas clean and separate.
+- **Zero-Downtime Key Rotation:** Rotating credentials for security is effortless—you can replace one key in Vercel while the second key keeps the live app running uninterrupted.
 
-### 3. Production-Grade Defensive Validation & Testing
-- Strict schema validation in `/chat` blocks malformed roles, empty strings, or oversized message arrays (`400 Bad Request`).
-- `test_app.py` uses `pytest` and `monkeypatch` to simulate Groq responses, allowing CI/CD pipelines to verify every endpoint in ~1.3 seconds offline.
+### 3. Why a 20-Message Context Window Cap?
+In multi-turn AI chats, the entire conversation history is sent back to the AI model on every new message so it remembers earlier context. Limiting each session to **20 messages** ensures:
+- **Predictable Token Limits:** Keeps requests safely within Groq's free-tier rate limits.
+- **Fast Response Speed:** Smaller payloads allow Groq's inference engine to reply in under 1–2 seconds.
+- **Better AI Focus:** Prevents the model from getting confused by overly long conversation histories.
+- **Clear Visual Feedback:** The sidebar progress bar (`0 / 20 msgs`) shows remaining session capacity in real time.
+
+### 4. Stateless Serverless Architecture + Local Persistence
+- **Serverless-Ready (`vercel.json` + `app.py`):** Stores zero server-side memory, making it ideal for Vercel's serverless Python environment.
+- **Browser Storage (`localStorage`):** Saves chat sessions, titles, and history locally on the user's browser with one-click `.txt` transcript export—no external database required.
 
 ---
 
-## Project Structure
+## Updated Project Structure
 
 ```text
 nexusai-flask-chat-dashboard/
-├── app.py                  # Flask server, /chat endpoint, & Groq API client
-├── test_app.py             # Pytest unit tests with monkeypatched LLM calls
-├── requirements.txt        # Python dependencies (flask, groq, python-dotenv, pytest)
-├── .gitignore              # Excludes .env, virtual environments, and cache files
-├── assets/                 # Screenshots for README documentation
-│   ├── dashboard-preview.png
-│   └── pytest-results.png
+├── .github/
+│   └── workflows/
+│       └── ci-cd.yml             # GitHub Actions CI/CD workflow (Test -> Deploy)
+├── .vercel/                      # Local Vercel CLI link folder (excluded from Git via .gitignore)
+│   ├── project.json              # Stores linked Vercel projectId and orgId for deployments
+│   └── README.txt                # Auto-generated by Vercel CLI explaining why .vercel must stay private
+├── assets/
+│   ├── dashboard-preview.png     # Live UI screenshot
+│   └── pytest-results.PNG        # Pytest verification screenshot
+├── static/
+│   └── style.css                 # Responsive dark/light dashboard styling
 ├── templates/
-│   └── index.html          # Workspace UI, Markdown parser, & localStorage state
-└── static/
-    └── style.css           # Responsive dark/light dashboard theme
+│   └── index.html                # Chat UI, Markdown renderer, & localStorage logic
+├── .env.example                  # Sample environment variables template (GROQ_API_KEY_1, GROQ_API_KEY_2, GROQ_MODEL)
+├── .gitignore                    # Ignores .env, .env.local, .vercel, and venv/
+├── app.py                        # Flask server, /chat endpoint, & dual-key Groq API client
+├── requirements.txt              # Python dependencies (flask, groq, python-dotenv, pytest)
+├── test_app.py                   # Automated Pytest unit tests
+├── vercel.json                   # Vercel serverless routing configuration
+└── README.md                     # Complete project documentation, CI/CD guide, & deployment steps
 ```
+
+---
+
+## CI/CD Pipeline Guide (How Automation Works)
+
+This project uses **GitHub Actions** to automate **Continuous Integration (CI)** and **Continuous Deployment (CD)**:
+
+1. **Trigger:** A developer pushes code or merges a pull request to the `main` branch on GitHub.
+2. **Continuous Integration (CI — Automated Testing):**
+   - GitHub spins up a clean Ubuntu virtual machine.
+   - Installs Python and all packages from `requirements.txt`.
+   - Runs `pytest -v` to verify `app.py` routes and input validation.
+3. **Continuous Deployment (CD — Automated Release):**
+   - Only if all tests pass, GitHub connects to Vercel using stored encrypted tokens (`VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`).
+   - Vercel builds and publishes the updated app directly to [https://nexusai-flask-chat-dashboard.vercel.app/](https://nexusai-flask-chat-dashboard.vercel.app/).
+
+### Required GitHub Repository Secrets & Variables
+
+To enable automated Vercel deployment from GitHub Actions, configure these keys in your GitHub repository under **Settings → Secrets and variables → Actions**:
+
+| Name | Where to Get It | Purpose |
+| :--- | :--- | :--- |
+| `VERCEL_TOKEN` | Vercel Dashboard → **Account Settings → Tokens** | Authenticates GitHub Actions with your Vercel account |
+| `VERCEL_ORG_ID` | Generated inside `.vercel/project.json` (`orgId`) after running `vercel link` | Identifies your Vercel team/user scope |
+| `VERCEL_PROJECT_ID` | Generated inside `.vercel/project.json` (`projectId`) after running `vercel link` | Links the deployment to this exact Vercel project |
+
+*(Note: Keep `.vercel/` and `.env.local` in `.gitignore` so private project IDs and API keys are never exposed in public commits.)*
+
+---
+
+## Deployment on Vercel (Step-by-Step Process)
+
+1. **Push Code to GitHub:** Push your repository to GitHub while ensuring `.env`, `.env.local`, and `.vercel/` are listed in `.gitignore`.
+2. **Import Repository into Vercel:** Open [Vercel](https://vercel.com/), click **Add New → Project**, and import `palwashamushtaq123/nexusai-flask-chat-dashboard`. Vercel automatically detects the **Flask** framework via `app.py` and `vercel.json`.
+3. **Configure Environment Variables:** Expand **Environment Variables** on the Vercel project configuration screen and add:
+   - `GROQ_API_KEY_1` = `your_primary_groq_api_key`
+   - `GROQ_API_KEY_2` = `your_backup_groq_api_key`
+   - `GROQ_MODEL` = `openai/gpt-oss-20b`
+4. **Deploy & Link for CI/CD:** Click **Deploy** to publish your initial build at [https://nexusai-flask-chat-dashboard.vercel.app/](https://nexusai-flask-chat-dashboard.vercel.app/). Afterward, run `vercel link` locally to generate `.vercel/project.json` (`orgId` & `projectId`) and add them to GitHub Actions Secrets so future `git push` updates deploy automatically.
 
 ---
 
@@ -88,14 +141,15 @@ nexusai-flask-chat-dashboard/
    pip install -r requirements.txt
    ```
 
-4. **Set up environment variables**
-   Create a `.env` file in the project root:
+4. **Configure environment variables**
+   Copy `.env.example` to `.env` and add your Groq credentials:
    ```env
-   GROQ_API_KEY=your_groq_api_key_here
+   GROQ_API_KEY_1=your_groq_api_key_1_here
+   GROQ_API_KEY_2=your_groq_api_key_2_here
    GROQ_MODEL=openai/gpt-oss-20b
    ```
 
-5. **Run the server**
+5. **Run the application**
    ```bash
    python app.py
    ```
@@ -105,7 +159,7 @@ nexusai-flask-chat-dashboard/
 
 ## Running Automated Tests
 
-Execute the test suite using `pytest`:
+Run the `pytest` suite locally before pushing changes:
 
 ```bash
 pytest -v
@@ -116,12 +170,3 @@ Expected output:
 - `test_app.py::test_chat_success` — **PASSED**
 - `test_app.py::test_empty_message` — **PASSED**
 - `test_app.py::test_invalid_message` — **PASSED**
-
----
-
-## Deployment on Vercel
-
-1. Push the repository to GitHub (ensure `.env` is listed in `.gitignore`).
-2. Import the GitHub repository into **Vercel** (auto-detected as a **Flask** project).
-3. Add `GROQ_API_KEY` and `GROQ_MODEL` (`openai/gpt-oss-20b`) under **Project Settings → Environment Variables**.
-4. Deploy and access your live instance at [https://nexusai-flask-chat-dashboard.vercel.app/](https://nexusai-flask-chat-dashboard.vercel.app/).
